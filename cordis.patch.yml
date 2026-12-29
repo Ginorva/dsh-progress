@@ -1,0 +1,7 @@
+# dsh-progress bundle patch
+#
+# 约定（与 dsh-automation-board 一致）：`id` 必须是 lib/index.js 导出的插件名，
+# `name` 是要 import 的包名。
+- insert:
+    - id: dsh-progress
+      name: dsh-progress

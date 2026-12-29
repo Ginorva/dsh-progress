@@ -1,0 +1,67 @@
+{
+  "name": "dsh-progress",
+  "version": "0.5.0",
+  "description": "Local-first cross-project progress and task tracker for DeepSeek Harness: lives in the conversation view bar, auto-detects multi-subproject workspaces, proactively captures goals/bugs/tasks from chat, and supports idempotent sync-import for external scripts.",
+  "license": "MIT",
+  "author": "Ginorva",
+  "type": "module",
+  "main": "lib/index.js",
+  "homepage": "https://github.com/Ginorva/dsh-progress#readme",
+  "bugs": {
+    "url": "https://github.com/Ginorva/dsh-progress/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ginorva/dsh-progress.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "progress",
+    "roadmap",
+    "task-tracker",
+    "productivity"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0",
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/store.js && node --check lib/bootstrap.js && node --check lib/tools.js && node --check lib/client.js",
+    "test": "node test/progress-smoke.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    },
+    "manifestVersion": 1
+  }
+}
