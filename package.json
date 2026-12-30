@@ -1,6 +1,6 @@
 {
   "name": "dsh-progress-panel",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Local-first cross-project progress and task tracker for DeepSeek Harness: lives in the conversation view bar, auto-detects multi-subproject workspaces, proactively captures goals/bugs/tasks from chat, and supports idempotent sync-import for external scripts.",
   "license": "MIT",
   "author": "Ginorva",

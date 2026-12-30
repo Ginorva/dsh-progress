@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.1] - 2026-12-30
+
+### Changed
+- Upgraded `/progress` from the single-line native `popupSelect` shell to a custom glass-surface `conversation.input.overlay` task picker (`kind: 'action'`, id `dsh-progress-task-picker`), featuring multi-token search, category filter pills with counts (`All` / `Bug` / `Task` / `Goal` / `Idea`), two-line task cards, and full keyboard navigation (`↑↓` / `Enter` / `Tab` / `Esc`) without modifying the DSH host.
+- Streamlined the picker chrome by removing the top-right workspace/project pill and footer shortcut legend, keeping only the minimal unfinished count.
+- Replaced ETA/estimated-hours metadata in the picker with the item/goal creation date (aligned right on the first line; `MM-DD` for the current year and `YYYY-MM-DD` across years, with full date tooltip and search support).
+
+### Added
+- Persist `createdAt` on newly created `goal` and `item` records in `lib/store.js` while keeping `schema: 1` fully backward compatible (older records fall back to ID timestamp or `updatedAt` in the UI without fabricating dates).
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

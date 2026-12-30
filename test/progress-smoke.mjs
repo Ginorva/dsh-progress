@@ -375,7 +375,9 @@ console.log('== 5. 前端 client.js 模块加载与插槽注册验证 ==')
     effect() {},
   }
   mod.apply(fakeCtx)
-  assert.equal(registered.length, 1, '应仅向 conversation.view 注册')
+  assert.equal(registered.length, 2, '应向 conversation.view 与 conversation.input.overlay 注册')
+  assert.equal(registered[1].meta.name, 'conversation.input.overlay')
+  assert.equal(registered[1].meta.id, 'dsh-progress-task-picker')
   assert.equal(registered[0].meta.name, 'conversation.view')
   assert.equal(registered[0].meta.id, 'dsh-progress')
   assert.equal(registered[0].meta.order, 125)
@@ -436,28 +438,106 @@ console.log('== 5. 前端 client.js 模块加载与插槽注册验证 ==')
   ok('client.js 语法、ModuleLoader 注册、conversation.view 插槽与首帧渲染验证通过')
 }
 
-console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
+console.log('== 5b. + 菜单 /progress 自绘浮层任务选择器回归 ==')
 {
   const clientSrc = readFileSync(CLIENT_JS, 'utf-8')
   let loaded = null
   const fetchResponses = new Map()
-  const fakeReact = {
-    createElement: (type, props, ...children) => ({ type, props, children }),
-    Fragment: 'Fragment',
-    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
-    useRef: (v) => ({ current: v }),
-    useEffect: () => {},
-    useCallback: (fn) => fn,
+
+  function makeStatefulReact() {
+    const states = []
+    const refs = []
+    const effects = []
+    let sIdx = 0
+    let rIdx = 0
+    let eIdx = 0
+    let cleanups = []
+    const React = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+      Fragment: 'Fragment',
+      useState(init) {
+        const i = sIdx++
+        if (!(i in states)) states[i] = typeof init === 'function' ? init() : init
+        const set = (next) => {
+          states[i] = typeof next === 'function' ? next(states[i]) : next
+        }
+        return [states[i], set]
+      },
+      useRef(init) {
+        const i = rIdx++
+        if (!(i in refs)) refs[i] = { current: init }
+        return refs[i]
+      },
+      useEffect(fn, deps) {
+        const i = eIdx++
+        const prev = effects[i]
+        const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, k) => d !== prev.deps[k])
+        if (changed) {
+          effects[i] = { fn, deps, dirty: true, cleanup: prev ? prev.cleanup : undefined }
+        }
+      },
+      useCallback: (fn) => fn,
+    }
+    return {
+      React,
+      render(Comp, props) {
+        sIdx = 0; rIdx = 0; eIdx = 0
+        const tree = Comp(props)
+        for (const e of effects) {
+          if (e && e.dirty) {
+            e.dirty = false
+            if (typeof e.cleanup === 'function') e.cleanup()
+            const ret = e.fn()
+            e.cleanup = typeof ret === 'function' ? ret : undefined
+            if (typeof ret === 'function') cleanups.push(ret)
+          }
+        }
+        return tree
+      },
+      unmount() {
+        for (const e of effects) {
+          if (e && typeof e.cleanup === 'function') e.cleanup()
+        }
+        cleanups = []
+      },
+    }
   }
+
+  const flattenNodes = (node, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    out.push(node)
+    if (Array.isArray(node.children)) {
+      for (const c of node.children) {
+        if (Array.isArray(c)) c.forEach((cc) => flattenNodes(cc, out))
+        else flattenNodes(c, out)
+      }
+    }
+    return out
+  }
+
+  const stateHost = makeStatefulReact()
+  const fakeReact = {
+    ...stateHost.React,
+  }
+  const otherHost = makeStatefulReact()
   const sandbox = {
     window: { __ModuleLoader__: { load(spec) { loaded = spec } } },
-    document: { getElementById: () => null, querySelector: () => null, createElement: () => ({ id: '', textContent: '', dataset: {}, setAttribute() {}, remove() {} }), head: { appendChild() {} }, body: { appendChild() {} } },
+    document: {
+      getElementById: () => null,
+      querySelector: () => null,
+      createElement: () => ({ id: '', textContent: '', dataset: {}, setAttribute() {}, remove() {} }),
+      head: { appendChild() {} },
+      body: { appendChild() {} },
+      addEventListener() {},
+      removeEventListener() {},
+    },
     navigator: {},
     console,
     setTimeout,
     clearTimeout,
     URL,
     encodeURIComponent,
+    AbortController,
     fetch: async (url) => {
       const payload = fetchResponses.get(url)
       if (!payload) return { ok: false, status: 404, async json() { return { ok: false, error: 'not found: ' + url } } }
@@ -468,6 +548,7 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
   const mod = loaded.factory(() => fakeReact)
 
   const registeredCmds = []
+  const registeredSlots = []
   let cmdDisposed = false
   const effects = []
   let inputState = { draft: '', draftRev: 1, phase: 'plain', occurrences: [] }
@@ -507,7 +588,12 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
   }
   mod.apply({
     get(k) {
-      if (k === 'slots') return { inject(_s, fn) { return fn() }, register() { return () => {} } }
+      if (k === 'slots') {
+        return {
+          inject(_s, fn) { return fn() },
+          register(meta, comp) { registeredSlots.push({ meta, comp }); return () => {} },
+        }
+      }
       return undefined
     },
     effect(fn) { effects.push(fn()) },
@@ -524,11 +610,16 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
   const cmd = registeredCmds[0]
   assert.equal(cmd.name, 'progress')
   assert.equal(cmd.label(), '项目任务')
-  assert.equal(cmd.ui.kind, 'popupSelect')
+  assert.equal(cmd.ui.kind, 'action', '应切换为 action 以打开自绘任务选择器浮层')
   assert.equal(cmd.available({ sessionId: 'sess-cmd' }), true)
   assert.equal(cmd.available({}), false)
   const iconVnode = cmd.icon({ size: 16 })
   assert.equal(iconVnode.type, 'svg')
+
+  const overlayEntry = registeredSlots.find((s) => s.meta.name === 'conversation.input.overlay' && s.meta.id === 'dsh-progress-task-picker')
+  assert.ok(overlayEntry, '应注册 conversation.input.overlay 自绘任务选择器')
+  const OverlayComp = overlayEntry.comp
+  assert.equal(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }), null, '未打开时应渲染 null')
 
   // 单项目模式：过滤 done/dropped/deleted，顺序 bug -> upgrade -> goal -> idea
   fetchResponses.set('/api/progress/current?session=sess-cmd', {
@@ -544,50 +635,76 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
       items: [
         { id: 'i-idea', kind: 'idea', priority: 'low', status: 'open', title: '候选点子' },
         { id: 'i-upg', kind: 'upgrade', priority: 'medium', status: 'open', title: '优化菜单', promptText: '自定义提示词' },
-        { id: 'i-bug', kind: 'bug', priority: 'high', status: 'doing', title: '修崩溃', estimateH: 1.5, summary: '启动偶发' },
+        { id: 'i-bug', kind: 'bug', priority: 'high', status: 'doing', title: '修崩溃', estimateH: 1.5, summary: '启动偶发', createdAt: '2026-12-29T10:20:00+08:00' },
         { id: 'i-done', kind: 'bug', priority: 'high', status: 'done', title: '已修好' },
         { id: 'i-drop', kind: 'upgrade', priority: 'low', status: 'dropped', title: '已放弃' },
       ],
     },
   })
-  const ac = new AbortController()
-  const singleOpts = await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
-  assert.deepEqual(Array.from(singleOpts, (o) => o.label), ['修崩溃', '优化菜单', '冲刺目标', '候选点子'])
-  assert.deepEqual(Array.from(singleOpts, (o) => o.group.name), ['bug', 'upgrade', 'goal', 'idea'])
-  assert.equal(singleOpts[0].badge, '进行中')
 
-  // 选择后等 popup consume 完成再写草稿
-  inputState = { draft: '/progress', draftRev: 1, phase: 'plain', occurrences: [] }
-  cmd.ui.onSelect(singleOpts[1], { sessionId: 'sess-cmd' })
-  // 模拟 popup.ts 在 onSelect 返回后立刻 consume token
-  inputState = { draft: '', draftRev: 2, phase: 'plain', occurrences: [] }
+  // 打开选择器，验证会话隔离 + 过滤胶囊 + 双行卡片
+  cmd.ui.run({ sessionId: 'sess-cmd' })
+  const modOther = loaded.factory(() => otherHost.React)
+  assert.ok(modOther)
+  stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
   await new Promise((r) => setTimeout(r, 15))
-  assert.equal(setDraftCalls.at(-1), '自定义提示词', '应写入自定义 promptText 且无残留 /progress')
+  const openTree = stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
+  assert.ok(openTree, '打开后应渲染浮层')
+  const openNodes = flattenNodes(openTree)
+  const filterPills = openNodes.filter((n) => n.props && n.props.className === 'dp-pk-pill')
+  assert.deepEqual(filterPills.map((p) => p.props['data-k']), ['all', 'bug', 'upgrade', 'goal', 'idea'])
+  const taskCards = openNodes.filter((n) => n.props && n.props.className === 'dp-pk-item')
+  assert.equal(taskCards.length, 4, '应只展示 4 条未完成项（过滤 done/dropped）')
+  assert.deepEqual(taskCards.map((c) => c.props['data-k']), ['bug', 'upgrade', 'goal', 'idea'])
+  const titles = openNodes.filter((n) => n.props && n.props.className === 'dp-pk-title').map((n) => n.children[0])
+  assert.deepEqual(titles, ['修崩溃', '优化菜单', '冲刺目标', '候选点子'])
+  assert.ok(openNodes.some((n) => n.props && n.props.className === 'dp-pk-item-sub'), '有摘要/ETA/工时的任务应渲染第二行')
+  assert.ok(openNodes.some((n) => n.props && n.props.className === 'dp-pk-tag dp-pk-tag-doing'), '进行中任务应显示进行中标签')
+  const dateNode = openNodes.find((n) => n.props && n.props.className === 'dp-pk-date')
+  assert.ok(dateNode, '有创建时间的任务应显示生成日期')
+  assert.equal(dateNode.children[0], '12-29', '同年生成日期应显示 MM-DD')
+  assert.equal(dateNode.props.title, '创建于 2026-12-29')
+  assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-meta'), false, '不应再显示预估工时/ETA')
+  assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-scope'), false, '不应显示右上角项目/聚合胶囊')
+  assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-hints'), false, '不应明示快捷键提示')
+  assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-count'), true, '应保留未完成条数显示')
+
+  // 点击自定义提示词任务 -> 写入并关闭浮层
+  inputState = { draft: '', draftRev: 2, phase: 'plain', occurrences: [] }
+  taskCards[1].props.onClick()
+  assert.equal(setDraftCalls.at(-1), '自定义提示词', '应写入自定义 promptText')
   assert.equal(focusCalls, 1)
+  assert.equal(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }), null, '选中后应自动关闭浮层')
 
   // 已有普通草稿时换行追加，不覆盖原文
-  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
-  inputState = { draft: '先看下日志', draftRev: 3, phase: 'plain', occurrences: [] }
-  cmd.ui.onSelect(singleOpts[0], { sessionId: 'sess-cmd' })
+  cmd.ui.run({ sessionId: 'sess-cmd' })
+  stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
   await new Promise((r) => setTimeout(r, 15))
+  const cards2 = flattenNodes(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })).filter((n) => n.props && n.props.className === 'dp-pk-item')
+  inputState = { draft: '先看下日志', draftRev: 3, phase: 'plain', occurrences: [] }
+  cards2[0].props.onClick()
   assert.ok(setDraftCalls.at(-1).startsWith('先看下日志\n\n请处理项目「Alpha」中的'), '非空草稿应换行追加')
   assert.ok(setDraftCalls.at(-1).includes('progress_complete（id: "i-bug", project: "Alpha"）'))
 
   // 已有 @引用 标签时优先走 slash/input-insert-text 保留芯片
-  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
-  inputState = { draft: '@a.js ', draftRev: 4, phase: 'plain', occurrences: [{ source: 'file', ref: 'a.js' }] }
-  cmd.ui.onSelect(singleOpts[2], { sessionId: 'sess-cmd' })
+  cmd.ui.run({ sessionId: 'sess-cmd' })
+  stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
   await new Promise((r) => setTimeout(r, 15))
+  const cards3 = flattenNodes(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })).filter((n) => n.props && n.props.className === 'dp-pk-item')
+  inputState = { draft: '@a.js ', draftRev: 4, phase: 'plain', occurrences: [{ source: 'file', ref: 'a.js' }] }
+  cards3[2].props.onClick()
   assert.equal(bailCalls.length, 1)
   assert.equal(bailCalls[0].event, 'slash/input-insert-text')
   assert.ok(bailCalls[0].req.text.includes('entity: "goal"'))
 
   // 提交中状态拒绝覆写并提示错误
-  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  cmd.ui.run({ sessionId: 'sess-cmd' })
+  stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
+  await new Promise((r) => setTimeout(r, 15))
+  const cards4 = flattenNodes(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })).filter((n) => n.props && n.props.className === 'dp-pk-item')
   inputState = { draft: '正在发送', draftRev: 5, phase: 'sending', occurrences: [] }
   const prevLen = setDraftCalls.length
-  cmd.ui.onSelect(singleOpts[0], { sessionId: 'sess-cmd' })
-  await new Promise((r) => setTimeout(r, 15))
+  cards4[0].props.onClick()
   assert.equal(setDraftCalls.length, prevLen)
   assert.equal(notifyCalls.at(-1)?.level, 'error')
 
@@ -596,6 +713,7 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
     ok: true,
     found: true,
     mode: 'workspace',
+    workspaceName: 'AllApps',
     children: [
       { name: 'SubA', path: '/ws/SubA', hasProgressJson: true },
       { name: 'NoJson', path: '/ws/NoJson', hasProgressJson: false },
@@ -614,16 +732,21 @@ console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
     goals: [],
     items: [{ id: 'e1', kind: 'upgrade', status: 'done', title: '已完成不展示' }],
   })
-  const wsOpts = await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
-  assert.equal(wsOpts.length, 1)
-  assert.equal(wsOpts[0].label, '子项目Bug')
-  assert.equal(wsOpts[0].group.label, 'SubA')
-  assert.equal(wsOpts[0].badge, '高优')
+  cmd.ui.run({ sessionId: 'sess-cmd' })
+  stateHost.render(OverlayComp, { sessionId: 'sess-cmd' })
+  await new Promise((r) => setTimeout(r, 15))
+  const wsNodes = flattenNodes(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }))
+  const wsCards = wsNodes.filter((n) => n.props && n.props.className === 'dp-pk-item')
+  assert.equal(wsCards.length, 1)
+  assert.ok(wsNodes.some((n) => n.props && n.props.className === 'dp-pk-group-head'), '工作区聚合模式应显示子项目分组头')
+  assert.ok(wsNodes.some((n) => n.props && n.props.className === 'dp-pk-tag dp-pk-tag-high'), '高优任务应显示高优标签')
 
   // 清理验证
   for (const eff of effects) if (typeof eff === 'function') eff()
   assert.equal(cmdDisposed, true, '卸载时应注销 /progress 命令')
-  ok('+ 菜单 /progress 命令（单项目/工作区聚合/自定义提示词/追加/引用保留/防并发/卸载清理）验证通过')
+  assert.equal(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }), null, '卸载后应关闭浮层')
+  stateHost.unmount()
+  ok('+ 菜单 /progress 自绘浮层（筛选胶囊/双行卡片/单项目/工作区聚合/追加/引用保留/防并发/卸载清理）验证通过')
 }
 
 console.log('== 6. 首次无档案自动收集（collect once → free editing） ==')
