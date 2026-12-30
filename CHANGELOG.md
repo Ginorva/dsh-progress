@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-30
+
+### Added
+- **Composer `+` / `/progress` task picker**: registers a client-side `popupSelect` command (`项目任务` / `/progress`) via `ctx.commandUi` and `sessions` with fuzzy search, sticky grouping (Bug / Dev Tasks / Goals / Ideas in single-project mode; subprojects in workspace mode), custom `promptText` support, newline-appending without overwriting drafts, `@` reference preservation via `slash/input-insert-text`, and submit-phase protection.
+
+### Fixed
+- Dynamically reserve bottom clearance for `.dp-page` (`bottom: calc(var(--dsh-composer-height, 152px) + 12px); z-index: 1`) and `.dp-toast` (`bottom: calc(var(--dsh-composer-height, 152px) + 18px)`) so the panel content, scrollbar, and undo toast are never obscured by the floating composer.
+
 ## [0.6.1] - 2026-12-30
 
 ### Fixed

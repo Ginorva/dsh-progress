@@ -1,4 +1,4 @@
-# dsh-progress-panel (v0.6.1)
+# dsh-progress-panel (v0.7.0)
 
 DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零外部私有依赖，独立开源）。[English README](./README.en.md)
 
@@ -48,7 +48,7 @@ dsh plugin --profile web add dsh-progress-panel
 dsh plugin --profile web add github:Ginorva/dsh-progress
 
 # 或安装预构建 Release 包（免构建审批）
-dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.6.1/dsh-progress-panel-0.6.1.tgz
+dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.7.0/dsh-progress-panel-0.7.0.tgz
 ```
 
 > **兼容性**：需要 `Node.js >= 20` 与 DeepSeek Harness `^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0`（已实测 `0.4.0-rc.2`）。
