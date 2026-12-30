@@ -436,6 +436,196 @@ console.log('== 5. 前端 client.js 模块加载与插槽注册验证 ==')
   ok('client.js 语法、ModuleLoader 注册、conversation.view 插槽与首帧渲染验证通过')
 }
 
+console.log('== 5b. + 菜单 /progress popupSelect 命令回归 ==')
+{
+  const clientSrc = readFileSync(CLIENT_JS, 'utf-8')
+  let loaded = null
+  const fetchResponses = new Map()
+  const fakeReact = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    Fragment: 'Fragment',
+    useState: (v) => [typeof v === 'function' ? v() : v, () => {}],
+    useRef: (v) => ({ current: v }),
+    useEffect: () => {},
+    useCallback: (fn) => fn,
+  }
+  const sandbox = {
+    window: { __ModuleLoader__: { load(spec) { loaded = spec } } },
+    document: { getElementById: () => null, querySelector: () => null, createElement: () => ({ id: '', textContent: '', dataset: {}, setAttribute() {}, remove() {} }), head: { appendChild() {} }, body: { appendChild() {} } },
+    navigator: {},
+    console,
+    setTimeout,
+    clearTimeout,
+    URL,
+    encodeURIComponent,
+    fetch: async (url) => {
+      const payload = fetchResponses.get(url)
+      if (!payload) return { ok: false, status: 404, async json() { return { ok: false, error: 'not found: ' + url } } }
+      return { ok: true, status: 200, async json() { return payload } }
+    },
+  }
+  vm.runInNewContext(clientSrc, sandbox, { filename: 'client.js' })
+  const mod = loaded.factory(() => fakeReact)
+
+  const registeredCmds = []
+  let cmdDisposed = false
+  const effects = []
+  let inputState = { draft: '', draftRev: 1, phase: 'plain', occurrences: [] }
+  const setDraftCalls = []
+  const notifyCalls = []
+  const bailCalls = []
+  let focusCalls = 0
+  let bailResult = true
+
+  const fakeActx = {
+    get(k) {
+      if (k !== 'conversation') return undefined
+      return {
+        input: {
+          for() {
+            return {
+              state: { getSnapshot: () => inputState },
+              setDraft(text) { setDraftCalls.push(text); inputState = { ...inputState, draft: text, draftRev: inputState.draftRev + 1 } },
+              notify(level, text) { notifyCalls.push({ level, text }) },
+              focus() { focusCalls += 1 },
+            }
+          },
+        },
+      }
+    },
+    bail(_c, event, req) {
+      bailCalls.push({ event, req })
+      return bailResult
+    },
+  }
+  const fakeSessions = { scope: (id) => (id === 'sess-cmd' ? fakeActx : undefined) }
+  const fakeCommandUi = {
+    register(spec) {
+      registeredCmds.push(spec)
+      return () => { cmdDisposed = true }
+    },
+  }
+  mod.apply({
+    get(k) {
+      if (k === 'slots') return { inject(_s, fn) { return fn() }, register() { return () => {} } }
+      return undefined
+    },
+    effect(fn) { effects.push(fn()) },
+    inject(deps, fn) {
+      assert.deepEqual(Array.from(deps), ['commandUi', 'sessions'])
+      fn({
+        get(k) { return k === 'commandUi' ? fakeCommandUi : (k === 'sessions' ? fakeSessions : undefined) },
+        effect(eff) { effects.push(eff()) },
+      })
+    },
+  })
+
+  assert.equal(registeredCmds.length, 1, '应向 commandUi 注册 /progress 命令')
+  const cmd = registeredCmds[0]
+  assert.equal(cmd.name, 'progress')
+  assert.equal(cmd.label(), '项目任务')
+  assert.equal(cmd.ui.kind, 'popupSelect')
+  assert.equal(cmd.available({ sessionId: 'sess-cmd' }), true)
+  assert.equal(cmd.available({}), false)
+  const iconVnode = cmd.icon({ size: 16 })
+  assert.equal(iconVnode.type, 'svg')
+
+  // 单项目模式：过滤 done/dropped/deleted，顺序 bug -> upgrade -> goal -> idea
+  fetchResponses.set('/api/progress/current?session=sess-cmd', {
+    ok: true,
+    found: true,
+    mode: 'project',
+    project: {
+      name: 'Alpha',
+      goals: [
+        { id: 'g1', title: '冲刺目标', category: 'goal', status: 'active', eta: '2027-01-20', note: '按期验收' },
+        { id: 'g2', title: '已完成目标', category: 'goal', status: 'done' },
+      ],
+      items: [
+        { id: 'i-idea', kind: 'idea', priority: 'low', status: 'open', title: '候选点子' },
+        { id: 'i-upg', kind: 'upgrade', priority: 'medium', status: 'open', title: '优化菜单', promptText: '自定义提示词' },
+        { id: 'i-bug', kind: 'bug', priority: 'high', status: 'doing', title: '修崩溃', estimateH: 1.5, summary: '启动偶发' },
+        { id: 'i-done', kind: 'bug', priority: 'high', status: 'done', title: '已修好' },
+        { id: 'i-drop', kind: 'upgrade', priority: 'low', status: 'dropped', title: '已放弃' },
+      ],
+    },
+  })
+  const ac = new AbortController()
+  const singleOpts = await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  assert.deepEqual(Array.from(singleOpts, (o) => o.label), ['修崩溃', '优化菜单', '冲刺目标', '候选点子'])
+  assert.deepEqual(Array.from(singleOpts, (o) => o.group.name), ['bug', 'upgrade', 'goal', 'idea'])
+  assert.equal(singleOpts[0].badge, '进行中')
+
+  // 选择后等 popup consume 完成再写草稿
+  inputState = { draft: '/progress', draftRev: 1, phase: 'plain', occurrences: [] }
+  cmd.ui.onSelect(singleOpts[1], { sessionId: 'sess-cmd' })
+  // 模拟 popup.ts 在 onSelect 返回后立刻 consume token
+  inputState = { draft: '', draftRev: 2, phase: 'plain', occurrences: [] }
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(setDraftCalls.at(-1), '自定义提示词', '应写入自定义 promptText 且无残留 /progress')
+  assert.equal(focusCalls, 1)
+
+  // 已有普通草稿时换行追加，不覆盖原文
+  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  inputState = { draft: '先看下日志', draftRev: 3, phase: 'plain', occurrences: [] }
+  cmd.ui.onSelect(singleOpts[0], { sessionId: 'sess-cmd' })
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(setDraftCalls.at(-1).startsWith('先看下日志\n\n请处理项目「Alpha」中的'), '非空草稿应换行追加')
+  assert.ok(setDraftCalls.at(-1).includes('progress_complete（id: "i-bug", project: "Alpha"）'))
+
+  // 已有 @引用 标签时优先走 slash/input-insert-text 保留芯片
+  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  inputState = { draft: '@a.js ', draftRev: 4, phase: 'plain', occurrences: [{ source: 'file', ref: 'a.js' }] }
+  cmd.ui.onSelect(singleOpts[2], { sessionId: 'sess-cmd' })
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(bailCalls.length, 1)
+  assert.equal(bailCalls[0].event, 'slash/input-insert-text')
+  assert.ok(bailCalls[0].req.text.includes('entity: "goal"'))
+
+  // 提交中状态拒绝覆写并提示错误
+  await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  inputState = { draft: '正在发送', draftRev: 5, phase: 'sending', occurrences: [] }
+  const prevLen = setDraftCalls.length
+  cmd.ui.onSelect(singleOpts[0], { sessionId: 'sess-cmd' })
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(setDraftCalls.length, prevLen)
+  assert.equal(notifyCalls.at(-1)?.level, 'error')
+
+  // 工作区聚合模式：仅拉取 hasProgressJson=true 子项目并按项目分组
+  fetchResponses.set('/api/progress/current?session=sess-cmd', {
+    ok: true,
+    found: true,
+    mode: 'workspace',
+    children: [
+      { name: 'SubA', path: '/ws/SubA', hasProgressJson: true },
+      { name: 'NoJson', path: '/ws/NoJson', hasProgressJson: false },
+      { name: 'EmptySub', path: '/ws/EmptySub', hasProgressJson: true },
+    ],
+  })
+  fetchResponses.set('/api/progress/project?path=' + encodeURIComponent('/ws/SubA'), {
+    ok: true,
+    name: 'SubA',
+    goals: [],
+    items: [{ id: 'sa1', kind: 'bug', priority: 'high', status: 'open', title: '子项目Bug' }],
+  })
+  fetchResponses.set('/api/progress/project?path=' + encodeURIComponent('/ws/EmptySub'), {
+    ok: true,
+    name: 'EmptySub',
+    goals: [],
+    items: [{ id: 'e1', kind: 'upgrade', status: 'done', title: '已完成不展示' }],
+  })
+  const wsOpts = await cmd.ui.options({ sessionId: 'sess-cmd' }, ac.signal)
+  assert.equal(wsOpts.length, 1)
+  assert.equal(wsOpts[0].label, '子项目Bug')
+  assert.equal(wsOpts[0].group.label, 'SubA')
+  assert.equal(wsOpts[0].badge, '高优')
+
+  // 清理验证
+  for (const eff of effects) if (typeof eff === 'function') eff()
+  assert.equal(cmdDisposed, true, '卸载时应注销 /progress 命令')
+  ok('+ 菜单 /progress 命令（单项目/工作区聚合/自定义提示词/追加/引用保留/防并发/卸载清理）验证通过')
+}
+
 console.log('== 6. 首次无档案自动收集（collect once → free editing） ==')
 const bootTmp = mkdtempSync(join(tmpdir(), 'dp-boot-'))
 try {
@@ -641,6 +831,8 @@ try {
   assert.equal(/<(?:text|style|script|foreignObject)\b/i.test(previewSvg), false)
   const clientSrc = readFileSync(CLIENT_JS, 'utf-8')
   assert.equal(clientSrc.includes('__dpToastTimer'), false, '不应污染 window 全局定时器')
+  assert.ok(clientSrc.includes('bottom:calc(var(--dsh-composer-height,152px) + 12px)'), '面板底部应动态避开对话框并保留边距')
+  assert.ok(clientSrc.includes('.dp-toast{position:fixed;right:22px;bottom:calc(var(--dsh-composer-height,152px) + 18px)'), 'Toast 应动态位于对话框上方')
 
   ok('v0.6.0 全部回归校验（日期/状态/密钥/防覆写/只读overview/sync-import/未纳管预览/市场元数据）通过')
 } finally {
