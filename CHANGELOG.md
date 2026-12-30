@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.6.0] - 2026-12-30
+
+### Added
+- **Two-level layered task list** in both Current Project and All Projects expanded views: grouped by **Bug Fixes** (`bug`), **Dev Tasks** (`upgrade`), and **Backlog Ideas** (`idea`, excluded from completion denominator), and subdivided into **Open / Doing**, collapsible **Done**, and collapsible **Dropped**.
+- **Bidirectional promotion/demotion**: one-click **Promote** (`idea` → `upgrade`) and **Move to Ideas** (`upgrade` → `idea`) while keeping `schema: 1` backward compatible.
+- **Header project switcher**, **Add local directory** manual path input in All Projects, **clickable Hero Bug/Idea pills**, **5-second undo delete toast**, **priority sorting**, and **keyboard shortcuts** (`Enter` / `Ctrl+Enter` / `Esc` with IME `isComposing` protection).
+- **Guide modal snippets** for `curl`, `PowerShell`, and `JSON`.
+- **Marketplace assets**: `locale/en.json`, `locale/zh.json`, `docs/DETAIL.md`, `docs/DETAIL.zh.md`, `docs/preview.svg`, transparent `36x36` `icon.svg`, bilingual `README.en.md`, `CHANGELOG.md`, `SECURITY.md`, and GitHub Actions CI.
+- **Item `eta`** end-to-end support across store, HTTP routes, Agent tools, and Web UI.
+
+### Fixed
+- Clear editing drafts and search/filter state when switching sessions to prevent cross-project overwrites.
+- Remove disk-write side-effect from `GET /api/progress/overview` (strictly read-only).
+- Validate real directory existence in `POST /api/progress/bootstrap` and `POST /api/progress/projects`.
+- Guard corrupted `~/.dsh/dsh-progress/projects.json` against silent overwrite (`500 config_corrupted` + UI alert banner) and generate `.bak` backups on `saveRootsConfig`.
+- Unify secret detection across all writable fields (`title`, `summary`, `note`, `promptText`, `sourceKey`, `phase`, `phaseEta`), including `api_key`/`secret`/`password`/`token` key-value patterns.
+- Validate strict calendar `YYYY-MM-DD` dates, non-empty titles on `PATCH`, and valid status enums.
+- Deduplicate same-ID requirements across `docs/需求`, `需求`, `docs/requirements`, and `docs/specs` in `bootstrap.js` and record accurate relative source paths.
+- Clean up toast timers on unmount and use `Promise.allSettled` for partial load resilience.
+
+## [0.5.0] - 2026-12-29
+
+### Added
+- Initial standalone open-source release with `conversation.view` tab, `.dsh-progress/progress.json` (`schema: 1`) atomic storage, `progress_status` / `progress_upsert` / `progress_complete` Agent tools, multi-subproject workspace detection, one-time `RQ/TODO` bootstrap, and idempotent `POST /api/progress/sync-import`.

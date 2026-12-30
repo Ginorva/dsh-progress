@@ -1,6 +1,6 @@
 {
-  "name": "dsh-progress",
-  "version": "0.5.0",
+  "name": "dsh-progress-panel",
+  "version": "0.6.0",
   "description": "Local-first cross-project progress and task tracker for DeepSeek Harness: lives in the conversation view bar, auto-detects multi-subproject workspaces, proactively captures goals/bugs/tasks from chat, and supports idempotent sync-import for external scripts.",
   "license": "MIT",
   "author": "Ginorva",
@@ -33,15 +33,24 @@
     "./client": {
       "default": "./lib/client.js"
     },
+    "./store": {
+      "default": "./lib/store.js"
+    },
+    "./locale/*.json": "./locale/*.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "locale/*.json",
+    "docs",
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "engines": {

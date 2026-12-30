@@ -15,9 +15,14 @@ import {
   createOrUpdateGoal,
   createOrUpdateItem,
   emptyDoc,
+  isValidDateStr,
+  loadRootsConfig,
+  patchGoalById,
   patchItemById,
   readProgressDoc,
   saveProgressDoc,
+  saveRootsConfig,
+  setProjectPhase,
 } from '../lib/store.js'
 import { buildProgressToolSpecs } from '../lib/tools.js'
 import { bootstrapAllMissing, bootstrapProject, scanProjectBootstrap } from '../lib/bootstrap.js'
@@ -94,15 +99,19 @@ console.log('== 1. 权重进度与工时统计 ==')
   doc = createOrUpdateItem(doc, { id: 'i2', kind: 'upgrade', status: 'doing', title: 'Upgrade1', weight: 1, estimateH: 2, actualH: 3.5 }).doc
   doc = createOrUpdateItem(doc, { id: 'i3', kind: 'upgrade', status: 'done', title: 'Done1', weight: 2, estimateH: 4, actualH: 4 }).doc
   doc = createOrUpdateItem(doc, { id: 'i4', kind: 'bug', status: 'dropped', title: 'DroppedBug', weight: 5, estimateH: 10 }).doc
+  doc = createOrUpdateItem(doc, { id: 'i5', kind: 'idea', status: 'open', title: 'IdeaOpen', weight: 3, estimateH: 5 }).doc
+  doc = createOrUpdateItem(doc, { id: 'i6', kind: 'idea', status: 'done', title: 'IdeaDone', weight: 3, estimateH: 2 }).doc
 
   const m = computeMetrics(doc)
   // 直观计数口径：goals 1/2 (50%), items 1/3 (33.3%), 合计 2/5 (40%)
+  // idea 不计入完成率分母/权重/工时，仅未完成 idea 计入 ideaOpen
   assert.equal(m.goalPercent, 50)
   assert.equal(m.itemPercent, 33.3)
   assert.equal(m.doneCount, 2)
   assert.equal(m.totalCount, 5)
   assert.equal(m.percent, 40)
   assert.equal(m.bugOpen, 1)
+  assert.equal(m.ideaOpen, 1)
   assert.equal(m.open, 1)
   assert.equal(m.doing, 1)
   assert.equal(m.done, 1)
@@ -110,7 +119,7 @@ console.log('== 1. 权重进度与工时统计 ==')
   assert.equal(m.remainingHours, 2)
   assert.equal(m.estimateHours, 9)
   assert.equal(m.actualHours, 8.5)
-  ok('直观完成度（done/total）、工时剩余（负值归零）、Bug 计数、软删/放弃剔除准确')
+  ok('直观完成度（done/total）、idea 不计入分母、工时剩余（负值归零）、Bug 计数、软删/放弃剔除准确')
 }
 
 console.log('== 2. 幂等同步（不覆盖 userEdited / 不复活 done/dropped/deleted） ==')
@@ -343,7 +352,7 @@ console.log('== 5. 前端 client.js 模块加载与插槽注册验证 ==')
     navigator: {},
   }
   vm.runInNewContext(src, sandbox, { filename: CLIENT_JS })
-  assert.ok(loaded && loaded.id === 'dsh-progress', 'client.js 必须通过 __ModuleLoader__.load 注册 dsh-progress')
+  assert.ok(loaded && loaded.id === 'dsh-progress-panel', 'client.js 必须通过 __ModuleLoader__.load 注册 dsh-progress-panel')
   const fakeReact = {
     createElement: (type, props, ...children) => ({ type, props, children }),
     Fragment: 'Fragment',
@@ -374,6 +383,56 @@ console.log('== 5. 前端 client.js 模块加载与插槽注册验证 ==')
   assert.equal(registered[0].meta.inject('sess-123').sessionId, 'sess-123')
   const tree = registered[0].comp({ sessionId: 'sess-123' })
   assert.equal(tree.props.className, 'dp-page')
+
+  // 带任务数据渲染一次，验证「类型 -> 状态（未完成/已完成/已放弃）」两级分层节点存在
+  let stateIdx = 0
+  const mockProject = {
+    name: 'AppAlpha',
+    path: '/tmp/AppAlpha',
+    phase: 'v0.6',
+    phaseEta: '',
+    metrics: { percent: 50, doneCount: 1, totalCount: 2, goalsDone: 0, goalsTotal: 0, open: 1, doing: 1, done: 1, bugOpen: 1, ideaOpen: 1 },
+    goals: [],
+    items: [
+      { id: 'b1', kind: 'bug', priority: 'high', status: 'open', title: 'OpenBug', estimateH: 0, actualH: 0 },
+      { id: 'b2', kind: 'bug', priority: 'medium', status: 'done', title: 'DoneBug', estimateH: 0, actualH: 0 },
+      { id: 'u1', kind: 'upgrade', priority: 'medium', status: 'doing', title: 'DoingUpg', estimateH: 0, actualH: 0 },
+      { id: 'n1', kind: 'idea', priority: 'low', status: 'dropped', title: 'DropIdea', estimateH: 0, actualH: 0 },
+    ],
+  }
+  const fakeReactWithData = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    Fragment: 'Fragment',
+    useState: (v) => {
+      const idx = stateIdx++
+      const val = idx === 3 ? { ok: true, registered: true, mode: 'project', project: mockProject } : (typeof v === 'function' ? v() : v)
+      return [val, () => {}]
+    },
+    useRef: (v) => ({ current: v }),
+    useEffect: () => {},
+    useCallback: (fn) => fn,
+  }
+  const modWithData = loaded.factory(() => fakeReactWithData)
+  const regWithData = []
+  modWithData.apply({
+    get(k) { return k === 'slots' ? { inject(_s, fn) { return fn() }, register(meta, comp) { regWithData.push({ meta, comp }); return () => {} } } : undefined },
+    effect() {},
+  })
+  const layeredTree = regWithData[0].comp({ sessionId: 'sess-123' })
+  const collectClasses = (node, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (node.props && typeof node.props.className === 'string') out.push(node.props.className)
+    if (Array.isArray(node.children)) {
+      for (const c of node.children) {
+        if (Array.isArray(c)) c.forEach((cc) => collectClasses(cc, out))
+        else collectClasses(c, out)
+      }
+    }
+    return out
+  }
+  const classes = collectClasses(layeredTree)
+  assert.ok(classes.includes('dp-kind-group'), '应渲染按类型分层的 dp-kind-group')
+  assert.ok(classes.includes('dp-status-sub'), '应渲染类型下按状态细分的 dp-status-sub')
   ok('client.js 语法、ModuleLoader 注册、conversation.view 插槽与首帧渲染验证通过')
 }
 
@@ -409,7 +468,7 @@ try {
 
   const entry = { name: 'DemoApp', path: projDir }
   const preview = scanProjectBootstrap(entry)
-  assert.equal(preview.phase, 'v1.2.3（初始导入）')
+  assert.equal(preview.phase, 'v1.2.3')
   assert.equal(preview.goals.length, 2)
   assert.equal(preview.items.length, 2, '不应从 docs/变更台账.md 导入条目，仅保留 2 条 TODO')
 
@@ -417,7 +476,7 @@ try {
   assert.equal(first.length, 1)
   assert.equal(first[0].changed, true)
   const doc1 = readProgressDoc(entry).doc
-  assert.equal(doc1.phase, 'v1.2.3（初始导入）')
+  assert.equal(doc1.phase, 'v1.2.3')
   assert.equal(doc1.goals.length, 2)
   assert.equal(doc1.goals.every((g) => g.eta === ''), true, '自动收集不应把 RQ 创建日期当成 ETA 截止日')
   assert.equal(doc1.items.length, 2)
@@ -441,6 +500,151 @@ try {
   ok('首次自动收集（仅 RQ/TODO/version，跳过变更台账）、敏感词过滤与后续自由编辑保护通过')
 } finally {
   rmSync(bootTmp, { recursive: true, force: true })
+}
+
+console.log('== 7. v0.6.0 回归：解耦/输入校验/防覆写/市场元数据 ==')
+const regTmp = mkdtempSync(join(tmpdir(), 'dp-reg-'))
+try {
+  // 7.1 日期与状态严格校验
+  assert.equal(isValidDateStr('2026-12-30'), true)
+  assert.equal(isValidDateStr('2026-13-45'), false)
+  assert.equal(isValidDateStr('tomorrow'), false)
+  let d = emptyDoc('RegApp')
+  d = createOrUpdateGoal(d, { id: 'g1', title: 'G1', eta: '2027-01-15' }).doc
+  assert.throws(() => createOrUpdateGoal(d, { title: 'BadDate', eta: '2027-99-99' }), /日期格式无效/)
+  assert.throws(() => patchGoalById(d, 'g1', { status: 'invalid' }), /不支持的目标状态/)
+  assert.throws(() => patchGoalById(d, 'g1', { title: '   ' }), /不能为空/)
+  d = createOrUpdateItem(d, { id: 'i1', title: 'I1', kind: 'upgrade', eta: '2027-02-01' }).doc
+  assert.equal(d.items[0].eta, '2027-02-01')
+  assert.throws(() => patchItemById(d, 'i1', { title: '' }), /不能为空/)
+  assert.throws(() => patchItemById(d, 'i1', { eta: 'not-a-date' }), /日期格式无效/)
+  assert.throws(() => setProjectPhase(d, { phaseEta: '2026-02-30' }), /日期格式无效/)
+
+  // 7.2 密钥守卫全字段一致性（sourceKey / phase / api_key / 短 sk-）
+  assert.throws(() => createOrUpdateItem(emptyDoc('S'), { title: 'ok', sourceKey: 'sk-1234567890abcdefghij' }), /安全校验拒绝/)
+  assert.throws(() => createOrUpdateItem(emptyDoc('S'), { title: 'ok', summary: 'api_key=abcdef123456' }), /安全校验拒绝/)
+  assert.throws(() => setProjectPhase(emptyDoc('S'), { phase: 'token=super_secret_123456' }), /安全校验拒绝/)
+
+  // 7.3 bootstrap 多目录 RQ 去重 + 真实来源路径
+  const multiRqDir = join(regTmp, 'MultiRq')
+  mkdirSync(join(multiRqDir, 'docs', 'requirements'), { recursive: true })
+  mkdirSync(join(multiRqDir, '需求'), { recursive: true })
+  writeFileSync(join(multiRqDir, 'docs', 'requirements', 'RQ-20261201-01.md'), '# RQ-20261201-01 · English Spec\n\n- **状态**：进行中\n', 'utf-8')
+  writeFileSync(join(multiRqDir, '需求', 'RQ-20261201-01.md'), '# RQ-20261201-01 · Duplicate Spec\n\n- **状态**：进行中\n', 'utf-8')
+  const rqScan = scanProjectBootstrap({ name: 'MultiRq', path: multiRqDir })
+  assert.equal(rqScan.goals.length, 1, '同名 RQ 文件应去重')
+  assert.ok(rqScan.goals[0].note.includes('需求/RQ-20261201-01.md'), 'note 应记录真实相对路径')
+  assert.equal(rqScan.goals[0].note.includes('docs/需求/'), false, '不应硬编码 docs/需求/')
+
+  // 7.4 projects.json 原子写 .bak 与损坏防覆写
+  const cfgFile = join(regTmp, 'projects.json')
+  const realProj = join(regTmp, 'RealProj')
+  mkdirSync(realProj, { recursive: true })
+  saveRootsConfig(cfgFile, [{ name: 'RealProj', path: realProj }])
+  saveRootsConfig(cfgFile, [{ name: 'RealProj', path: realProj }])
+  assert.equal(existsSync(`${cfgFile}.bak`), true, 'saveRootsConfig 覆盖应生成 .bak')
+  assert.equal(loadRootsConfig(cfgFile).error, '')
+
+  // 7.5 GET /overview 无副作用 + POST /bootstrap 拒假路径 + sync-import path/容错/详情 + 未纳管预览
+  const routes = []
+  const fakeCtx = {
+    get(key) {
+      if (key === 'webServer') return { register(r) { routes.push(r); return () => {} } }
+      return undefined
+    },
+    effect(fn) { return fn() },
+  }
+  registerRoutes(fakeCtx, { projectsFile: cfgFile, discoveredDirs: () => [] })
+  const ovNoWrite = await callRoute(routes, 'GET', '/api/progress/overview')
+  assert.equal(ovNoWrite.status, 200)
+  assert.equal(existsSync(join(realProj, PROGRESS_DIR, 'progress.json')), false, 'GET /overview 不应创建 progress.json')
+
+  const missingDir = join(regTmp, 'DoesNotExist')
+  const badBoot = await callRoute(routes, 'POST', '/api/progress/bootstrap', { path: missingDir, name: 'Ghost' })
+  assert.equal(badBoot.status, 400)
+  assert.equal(existsSync(missingDir), false, 'POST /bootstrap 不应凭空创建不存在目录')
+
+  const okAdd = await callRoute(routes, 'POST', '/api/progress/projects', { action: 'add', path: realProj, name: 'RealProj' })
+  assert.equal(okAdd.status, 200)
+  const syncByPath = await callRoute(routes, 'POST', '/api/progress/sync-import', {
+    path: realProj,
+    items: [
+      { title: '   ', kind: 'bug', sourceKey: 'empty:1' },
+      { title: '合法条目', kind: 'idea', sourceKey: 'valid:1', eta: '2027-03-01' },
+    ],
+  })
+  assert.equal(syncByPath.status, 200)
+  assert.equal(syncByPath.json.stats.itemsCreated, 1)
+  assert.equal(syncByPath.json.stats.itemsSkipped, 1)
+  assert.ok(Array.isArray(syncByPath.json.skippedDetails) && syncByPath.json.skippedDetails.length === 1)
+
+  const syncSecret = await callRoute(routes, 'POST', '/api/progress/sync-import', {
+    project: 'RealProj',
+    items: [{ title: 'bad', summary: 'token=super_secret_value_123456' }],
+  })
+  assert.equal(syncSecret.status, 400)
+  assert.equal(syncSecret.json.code, 'secret_rejected')
+
+  // 未纳管但存在 progress.json 的子项目只读预览
+  const unregChild = join(regTmp, 'UnregChild')
+  saveProgressDoc({ name: 'UnregChild', path: unregChild }, createOrUpdateItem(emptyDoc('UnregChild'), { title: 'ChildTask' }).doc)
+  const previewRes = await callRoute(routes, 'GET', `/api/progress/project?path=${encodeURIComponent(unregChild)}`)
+  assert.equal(previewRes.status, 200)
+  assert.equal(previewRes.json.registered, false)
+  assert.equal(previewRes.json.items.length, 1)
+
+  // progress_status 单项目 totals 口径完整 + buildCatalog 含 ideaOpen
+  const [statusTool, upsertTool] = buildProgressToolSpecs({ configuredProjects: () => [{ name: 'RealProj', path: realProj }] })
+  await upsertTool.execute({ project: 'RealProj', entity: 'item', title: '带日期任务', kind: 'upgrade', eta: '2027-04-01' })
+  const singleSt = await statusTool.execute({ project: 'RealProj' })
+  for (const key of ['doneCount', 'totalCount', 'ideaOpen', 'hasEstimate']) {
+    assert.ok(key in singleSt.totals, `progress_status 单项目 totals 缺失字段 ${key}`)
+  }
+  assert.equal(singleSt.totals.ideaOpen, 1)
+  const catCheck = await callRoute(routes, 'GET', '/api/progress/catalog')
+  assert.equal(catCheck.json.entries[0].ideaOpen, 1)
+
+  // 7.6 配置文件损坏防覆写保护
+  writeFileSync(cfgFile, '{ broken json', 'utf-8')
+  const ovCorrupt = await callRoute(routes, 'GET', '/api/progress/overview')
+  assert.equal(ovCorrupt.status, 200)
+  assert.ok(ovCorrupt.json.configError, 'overview 应透出 configError')
+  const addOnCorrupt = await callRoute(routes, 'POST', '/api/progress/projects', { action: 'add', path: realProj })
+  assert.equal(addOnCorrupt.status, 500)
+  assert.equal(addOnCorrupt.json.code, 'config_corrupted')
+  assert.equal(readFileSync(cfgFile, 'utf-8'), '{ broken json', '损坏配置不得被覆写')
+
+  // 7.7 市场发布元数据核验
+  const pkgRoot = join(HERE, '..')
+  const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf-8'))
+  assert.equal(pkg.name, 'dsh-progress-panel')
+  const patchYml = readFileSync(join(pkgRoot, 'cordis.patch.yml'), 'utf-8')
+  assert.ok(patchYml.includes('name: dsh-progress-panel'), 'cordis.patch.yml 必须匹配 package.json 包名')
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
+  assert.equal(pkg.exports['./icon'], './icon.svg')
+  for (const loc of ['en', 'zh']) {
+    const locJson = JSON.parse(readFileSync(join(pkgRoot, 'locale', `${loc}.json`), 'utf-8'))
+    assert.ok(locJson.meta?.title && locJson.meta?.description && locJson.meta?.detail)
+    const detailPath = join(pkgRoot, locJson.meta.detail)
+    assert.equal(existsSync(detailPath), true, `缺失 detail 文档: ${locJson.meta.detail}`)
+    const detailLines = readFileSync(detailPath, 'utf-8').trim().split(/\r?\n/)
+    assert.equal(detailLines.length, 1, `${locJson.meta.detail} 必须只有一行图片`)
+    const imgMatch = detailLines[0].match(/^!\[[^\]]+\]\(([^)]+)\)$/)
+    assert.ok(imgMatch, `${locJson.meta.detail} 图片语法不合规`)
+    assert.equal(existsSync(join(dirname(detailPath), imgMatch[1])), true, `缺失预览图: ${imgMatch[1]}`)
+  }
+  const iconSvg = readFileSync(join(pkgRoot, 'icon.svg'), 'utf-8')
+  assert.ok(iconSvg.includes('viewBox="0 0 36 36"'))
+  assert.equal(/<(?:text|style|script|image|foreignObject)\b/i.test(iconSvg), false)
+  const previewSvg = readFileSync(join(pkgRoot, 'docs', 'preview.svg'), 'utf-8')
+  assert.ok(previewSvg.includes('viewBox="0 0 640 360"'))
+  assert.equal(/<(?:text|style|script|foreignObject)\b/i.test(previewSvg), false)
+  const clientSrc = readFileSync(CLIENT_JS, 'utf-8')
+  assert.equal(clientSrc.includes('__dpToastTimer'), false, '不应污染 window 全局定时器')
+
+  ok('v0.6.0 全部回归校验（日期/状态/密钥/防覆写/只读overview/sync-import/未纳管预览/市场元数据）通过')
+} finally {
+  rmSync(regTmp, { recursive: true, force: true })
 }
 
 console.log(`\n全部通过 (${passed} 项检查)`)

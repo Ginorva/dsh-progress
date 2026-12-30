@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Project progress",
+    "description": "Adds a local-first cross-project progress and task tracker tab labeled 项目进度 in the conversation view bar. Organizes tasks in a two-level hierarchy—grouped by type (Bug Fixes, committed Dev Tasks, and uncommitted Backlog Ideas) and subdivided by status (Open/Doing, collapsible Done, Dropped), with uncounted ideas excluded from completion percentage and bidirectional promotion/demotion with Dev Tasks. Supports project switching, manual directory registration, multi-subproject workspace summaries, undo delete, priority sorting, and prompt copying, and registers progress_status, progress_upsert, and progress_complete tools. All data stays local in each project's .dsh-progress/progress.json and ~/.dsh/dsh-progress/projects.json with atomic writes, .bak backups, and secret filtering; no data is sent externally. Disabling the plugin keeps all local files intact.",
+    "detail": "docs/DETAIL.md"
+  }
+}

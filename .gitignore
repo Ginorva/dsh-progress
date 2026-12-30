@@ -1,7 +1,11 @@
 node_modules/
-.dsh-progress/
+.dsh-*/
+.env
+.env.*
+.tmp*
+coverage/
+*.tgz
 *.bak
-*.tmp*
 *.log
 .DS_Store
 Thumbs.db

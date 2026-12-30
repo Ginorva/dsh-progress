@@ -4,4 +4,4 @@
 # `name` 是要 import 的包名。
 - insert:
     - id: dsh-progress
-      name: dsh-progress
+      name: dsh-progress-panel
