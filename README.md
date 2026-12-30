@@ -4,6 +4,12 @@ DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零�
 
 挂载于会话顶部 `conversation.view` 页签栏（页签标签：「项目进度」），每个项目在本地保存 `<项目目录>/.dsh-progress/progress.json`（临时文件 + `.bak` + `rename` 原子写，`schema: 1`），项目列表默认存于 `~/.dsh/dsh-progress/projects.json`（可用环境变量 `DSH_PROGRESS_CONFIG` 覆盖）。
 
+## 界面预览
+
+![当前项目分层任务视图](assets/screenshot-current.png)
+
+![全部项目目录与展开视图](assets/screenshot-catalog.png)
+
 ## 核心特性
 
 - **当前项目（默认视图）**：

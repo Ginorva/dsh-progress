@@ -4,6 +4,12 @@ Local-first cross-project progress and task tracker plugin for DeepSeek Harness 
 
 Mounts as a **项目进度** tab in the `conversation.view` bar. Each project keeps its own `<project>/.dsh-progress/progress.json` (`schema: 1`, atomic write + `.bak` backup). The registered project list is stored at `~/.dsh/dsh-progress/projects.json` (override with `DSH_PROGRESS_CONFIG`).
 
+## Preview
+
+![Current project layered task view](assets/screenshot-current.png)
+
+![All projects catalog and inline expanded view](assets/screenshot-catalog.png)
+
 ## Features
 
 - **Current project view**: Clear `done / total` percentage progress bar. Uncommitted `idea` items are excluded from the completion denominator so brainstorming never dilutes committed progress. The task list uses a **two-level hierarchy**—Bug Fixes (`bug`), Dev Tasks (`upgrade`, committed features/improvements), and Backlog Ideas (`idea`, uncommitted, excluded from completion)—and under each type: Open/Doing, collapsible Done, and Dropped. Includes orthogonal type & status filters, a header project switcher, clickable `Bug` / `Idea` hero pills, smart priority sorting, bidirectional one-click promotion/demotion between Dev Tasks and Ideas (preserving `schema: 1` compatibility), 5-second undo delete toast, `eta` dates on both goals and items, keyboard shortcuts (`Enter` / `Ctrl+Enter` / `Esc` with IME awareness), and automatic draft reset on session switch.
