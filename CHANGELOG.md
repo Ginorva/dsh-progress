@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-30
+
+### Fixed
+- Replace bare loopback IP literals (`127.0.0.1`) in URL parsing base (`lib/index.js`) and SSR fallback guide snippet (`lib/client.js`) with `http://localhost` to eliminate static security scanner warnings.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

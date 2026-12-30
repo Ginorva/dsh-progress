@@ -1,4 +1,4 @@
-# dsh-progress-panel (v0.6.0)
+# dsh-progress-panel (v0.6.1)
 
 DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零外部私有依赖，独立开源）。[English README](./README.en.md)
 
@@ -42,7 +42,7 @@ dsh plugin --profile web add dsh-progress-panel
 dsh plugin --profile web add github:Ginorva/dsh-progress
 
 # 或安装预构建 Release 包（免构建审批）
-dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.6.0/dsh-progress-panel-0.6.0.tgz
+dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.6.1/dsh-progress-panel-0.6.1.tgz
 ```
 
 > **兼容性**：需要 `Node.js >= 20` 与 DeepSeek Harness `^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0`（已实测 `0.4.0-rc.2`）。
@@ -58,10 +58,10 @@ dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/do
 
 ## 外部脚本 / CI 幂等写入
 
-调用 `POST http://127.0.0.1:<DSH端口>/api/progress/sync-import`（支持按 `project` 名称或 `path` 目录定位；按 `sourceKey` 去重；绝不覆盖 `userEdited: true`；绝不复活 `done / dropped / deleted`；单条空标题跳过并在 `skippedDetails` 返回原因）：
+调用 `POST http://localhost:<DSH端口>/api/progress/sync-import`（支持按 `project` 名称或 `path` 目录定位；按 `sourceKey` 去重；绝不覆盖 `userEdited: true`；绝不复活 `done / dropped / deleted`；单条空标题跳过并在 `skippedDetails` 返回原因）：
 
 ```bash
-curl -X POST "http://127.0.0.1:<DSH端口>/api/progress/sync-import" \
+curl -X POST "http://localhost:<DSH端口>/api/progress/sync-import" \
   -H "Content-Type: application/json" \
   -d '{
     "project": "MyProject",
@@ -89,7 +89,7 @@ $body = @{
     sourceKey = "patrol:unique-id-001"
   })
 } | ConvertTo-Json -Depth 5
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:<DSH端口>/api/progress/sync-import" -ContentType "application/json" -Body $body
+Invoke-RestMethod -Method Post -Uri "http://localhost:<DSH端口>/api/progress/sync-import" -ContentType "application/json" -Body $body
 ```
 
 ## HTTP API

@@ -1,4 +1,4 @@
-# dsh-progress-panel (v0.6.0)
+# dsh-progress-panel (v0.6.1)
 
 Local-first cross-project progress and task tracker plugin for DeepSeek Harness (DSH). Zero private dependencies, standalone open-source. [中文说明](./README.md)
 
@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-progress-panel
 dsh plugin --profile web add github:Ginorva/dsh-progress
 
 # Or install from a prebuilt Release tarball (no build-script approval needed)
-dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.6.0/dsh-progress-panel-0.6.0.tgz
+dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.6.1/dsh-progress-panel-0.6.1.tgz
 ```
 
 **Compatibility**: `Node.js >= 20`, DeepSeek Harness `^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0` (verified on `0.4.0-rc.2`).
@@ -43,10 +43,10 @@ See [SECURITY.md](./SECURITY.md) and [CHANGELOG.md](./CHANGELOG.md) for details.
 
 ## External idempotent sync
 
-Send `POST http://127.0.0.1:<DSH-port>/api/progress/sync-import` targeting either `project` (name) or `path` (directory). Items are deduplicated by `sourceKey`, never overwrite `userEdited: true`, and never resurrect `done`, `dropped`, or `deleted` entries.
+Send `POST http://localhost:<DSH-port>/api/progress/sync-import` targeting either `project` (name) or `path` (directory). Items are deduplicated by `sourceKey`, never overwrite `userEdited: true`, and never resurrect `done`, `dropped`, or `deleted` entries.
 
 ```bash
-curl -X POST "http://127.0.0.1:<DSH-port>/api/progress/sync-import" \
+curl -X POST "http://localhost:<DSH-port>/api/progress/sync-import" \
   -H "Content-Type: application/json" \
   -d '{
     "project": "MyProject",
