@@ -10,8 +10,11 @@ Mounts as a **项目进度** tab in the `conversation.view` bar. Each project ke
 
 ![All projects catalog and inline expanded view](assets/screenshot-catalog.png)
 
+![Composer + menu quick task picker overlay](assets/screenshot-picker.png)
+
 ## Features
 
+- **Composer `+` menu / `/progress` quick task picker**: Click **`+` → 项目任务** in the composer (or type **`/progress`**) to open a glass-surface `conversation.input.overlay` picker listing only **unfinished** items and active goals for the current project (or grouped by subproject in multi-subproject workspaces). Supports multi-token search, category filter pills with counts, creation dates (`MM-DD` for the current year, `YYYY-MM-DD` across years), keyboard navigation, draft-safe insertion (never auto-sends, appends to existing text, preserves `@` references, blocks while submitting), and automatic `progress_complete` instructions in generated prompts.
 - **Current project view**: Clear `done / total` percentage progress bar. Uncommitted `idea` items are excluded from the completion denominator so brainstorming never dilutes committed progress. The task list uses a **two-level hierarchy**—Bug Fixes (`bug`), Dev Tasks (`upgrade`, committed features/improvements), and Backlog Ideas (`idea`, uncommitted, excluded from completion)—and under each type: Open/Doing, collapsible Done, and Dropped. Includes orthogonal type & status filters, a header project switcher, clickable `Bug` / `Idea` hero pills, smart priority sorting, bidirectional one-click promotion/demotion between Dev Tasks and Ideas (preserving `schema: 1` compatibility), 5-second undo delete toast, `eta` dates on both goals and items, keyboard shortcuts (`Enter` / `Ctrl+Enter` / `Esc` with IME awareness), and automatic draft reset on session switch.
 - **All projects view**: Lists registered projects and discovered DSH workspaces, supports manually adding any local directory path, expands inline goal/task controls, detects multi-subproject parent directories, and safely previews unregistered child `progress.json` files read-only.
 - **Collect once, edit freely**: On startup or initial registration, scans `package.json`, `docs/需求/RQ-*.md` (`需求/`, `docs/requirements/`, `docs/specs/`), and `TODO.md` / `ROADMAP.md` only when `.dsh-progress/progress.json` does not exist yet. `GET /api/progress/overview` is strictly read-only.
@@ -19,7 +22,7 @@ Mounts as a **项目进度** tab in the `conversation.view` bar. Each project ke
 
 ## Installation
 
-Once enabled, a **项目进度** tab appears in the `conversation.view` bar.
+Once enabled, a **项目进度** tab appears in the `conversation.view` bar and a **项目任务** (`/progress`) entry appears in the composer **`+` menu**.
 
 - **DSH Desktop**: Open **Plugins → Add plugin**, enter `dsh-progress-panel` (or a local directory), install, and enable.
 - **CLI (`dsh web`)**:

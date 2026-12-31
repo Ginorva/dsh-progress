@@ -10,8 +10,15 @@ DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零�
 
 ![全部项目目录与展开视图](assets/screenshot-catalog.png)
 
+![对话框 + 菜单快速选任务浮层](assets/screenshot-picker.png)
+
 ## 核心特性
 
+- **对话框 `+` 菜单 / `/progress` 快速选任务（快捷入口）**：
+  - 点击输入框左下角 **`+` → 项目任务**，或直接输入 **`/progress`**，即可弹出毛玻璃任务选择浮层（基于官方 `conversation.input.overlay` 插槽，不改宿主）；
+  - **只列未完成项**（`open` / `doing` 条目与 `active` 目标），单项目按 Bug / 任务 / 目标 / 想法分组，多子项目工作区按子项目自动分组；
+  - 支持多词搜索（标题、摘要、项目名、类型、日期）、带计数的类型筛选胶囊、生成日期展示（当年 `MM-DD`，跨年自动显示 `YYYY-MM-DD`）与键盘上下键 / Enter / Tab / Esc 操作；
+  - **点选即填入草稿、不自动发送**：空草稿直接写入，已有文字换行追加，含 `@` 引用标签时自动保留芯片，提交中拒绝覆写；默认提示词自带 `id` 与 `progress_complete` 收尾指令。
 - **当前项目（默认视图）**：
   - 直观 `已完成 / 总数` 百分比进度条，**待评估想法（`idea`）不计入完成率分母**，避免灵感池稀释真实进度条；
   - 顶部内置**项目快速切换器**，可从任意会话临时查看其他已纳管项目并一键回到当前会话；
@@ -35,7 +42,7 @@ DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零�
 
 ## 安装
 
-启用后，会话顶部 `conversation.view` 页签栏会出现「**项目进度**」。
+启用后，会话顶部 `conversation.view` 页签栏会出现「**项目进度**」，输入框 **`+` 菜单**里也会新增「**项目任务**」（`/progress`）快捷入口。
 
 - **DSH 桌面端（推荐）**：打开 **插件 → 添加插件**，输入 `dsh-progress-panel`（或本地目录路径）点击安装并启用；
 - **命令行（`dsh web`）**：
@@ -116,8 +123,8 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:<DSH端口>/api/progress/s
 
 ## `schema: 1` 契约
 
-- `goal`：`id`、`category`（`goal|asset|decision|todo`）、`title`、`status`（`active|done|deleted`）、`weight`、`eta`（`YYYY-MM-DD`）、`note`、`source`、`sourceKey`、`userEdited`、`doneAt`
-- `item`：`id`、`kind`（`bug|upgrade|idea`）、`priority`（`high|medium|low`）、`title`、`summary`、`status`（`open|doing|done|dropped|deleted`）、`weight`、`estimateH`、`actualH`、`eta`（`YYYY-MM-DD`）、`promptText`、`source`、`sourceKey`、`userEdited`、`updatedAt`、`doneAt`
+- `goal`：`id`、`category`（`goal|asset|decision|todo`）、`title`、`status`（`active|done|deleted`）、`weight`、`eta`（`YYYY-MM-DD`）、`note`、`source`、`sourceKey`、`userEdited`、`createdAt`、`doneAt`
+- `item`：`id`、`kind`（`bug|upgrade|idea`）、`priority`（`high|medium|low`）、`title`、`summary`、`status`（`open|doing|done|dropped|deleted`）、`weight`、`estimateH`、`actualH`、`eta`（`YYYY-MM-DD`）、`promptText`、`source`、`sourceKey`、`userEdited`、`createdAt`、`updatedAt`、`doneAt`
 
 ## 开发与测试
 
@@ -127,6 +134,14 @@ npm test
 ```
 
 ## 更新日志
+
+### v0.7.1
+- `/progress` 升级为自绘毛玻璃 `conversation.input.overlay` 任务选择器（类型筛选胶囊、双行卡片、无冗余角落标签与快捷键文案）；
+- 新增 `createdAt` 记录（兼容 `schema: 1` 老数据），浮层右侧改为对齐展示生成日期（当年 `MM-DD`，跨年 `YYYY-MM-DD`）。
+
+### v0.7.0
+- 新增对话框 **`+` → 项目任务**（`/progress`）快捷选任务填入提示词；
+- 面板与 Toast 底部动态跟随 `--dsh-composer-height` 避让对话框，修复底部遮挡。
 
 ### v0.6.0
 - 修复切会话未清空编辑草稿、只读 `GET /overview` 误写磁盘、`POST /bootstrap` 未校验目录存在、`projects.json` 损坏时被覆写清零、`item.eta` 静默丢失、密钥拦截范围不一致等 12 处问题；
