@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.2] - 2027-01-01
+
+### Fixed
+- Automatically append the `progress_complete（id, project）` closeout instruction to non-empty custom `promptText` across `lib/store.js` (`ensurePromptCompleteRule` on create/update/patch), `lib/client.js` (`defaultPromptFor` and expanded custom-prompt preview), and `lib/tools.js` guidance while keeping empty `promptText` empty for dynamic default generation and avoiding duplicates.
+- Make the same-year `MM-DD` date assertion in `test/progress-smoke.mjs` use the current year so tests do not fail across year boundaries.
+
 ## [0.7.1] - 2026-12-30
 
 ### Changed

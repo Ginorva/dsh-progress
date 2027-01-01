@@ -1,4 +1,4 @@
-# dsh-progress-panel (v0.7.1)
+# dsh-progress-panel (v0.7.2)
 
 DeepSeek Harness（DSH）本地优先跨项目进度与任务追踪插件（零外部私有依赖，独立开源）。[English README](./README.en.md)
 
@@ -55,7 +55,7 @@ dsh plugin --profile web add dsh-progress-panel
 dsh plugin --profile web add github:Ginorva/dsh-progress
 
 # 或安装预构建 Release 包（免构建审批）
-dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.7.1/dsh-progress-panel-0.7.1.tgz
+dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.7.2/dsh-progress-panel-0.7.2.tgz
 ```
 
 > **兼容性**：需要 `Node.js >= 20` 与 DeepSeek Harness `^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0`（已实测 `0.4.0-rc.2`）。
@@ -134,6 +134,10 @@ npm test
 ```
 
 ## 更新日志
+
+### v0.7.2
+- 非空自定义 `promptText` 统一自动补齐 `progress_complete（id, project）` 收尾规则（覆盖写入层 `store.js`、展示/复制与 `/progress` 快捷选取 `client.js` 及 `tools.js` 引导；空值保持动态生成，已有规则不重复追加）；
+- 修复 `test/progress-smoke.mjs` 中写死年份导致的跨年测试失败。
 
 ### v0.7.1
 - `/progress` 升级为自绘毛玻璃 `conversation.input.overlay` 任务选择器（类型筛选胶囊、双行卡片、无冗余角落标签与快捷键文案）；

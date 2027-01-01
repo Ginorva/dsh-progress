@@ -1,4 +1,4 @@
-# dsh-progress-panel (v0.7.1)
+# dsh-progress-panel (v0.7.2)
 
 Local-first cross-project progress and task tracker plugin for DeepSeek Harness (DSH). Zero private dependencies, standalone open-source. [中文说明](./README.md)
 
@@ -35,7 +35,7 @@ dsh plugin --profile web add dsh-progress-panel
 dsh plugin --profile web add github:Ginorva/dsh-progress
 
 # Or install from a prebuilt Release tarball (no build-script approval needed)
-dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.7.1/dsh-progress-panel-0.7.1.tgz
+dsh plugin --profile web add https://github.com/Ginorva/dsh-progress/releases/download/v0.7.2/dsh-progress-panel-0.7.2.tgz
 ```
 
 **Compatibility**: `Node.js >= 20`, DeepSeek Harness `^0.3.0-rc.5 || >=0.4.0-alpha.1 <0.5.0-0` (verified on `0.4.0-rc.2`).
