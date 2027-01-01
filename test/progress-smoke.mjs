@@ -622,6 +622,7 @@ console.log('== 5b. + 菜单 /progress 自绘浮层任务选择器回归 ==')
   assert.equal(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }), null, '未打开时应渲染 null')
 
   // 单项目模式：过滤 done/dropped/deleted，顺序 bug -> upgrade -> goal -> idea
+  const currentYear = new Date().getFullYear()
   fetchResponses.set('/api/progress/current?session=sess-cmd', {
     ok: true,
     found: true,
@@ -635,7 +636,7 @@ console.log('== 5b. + 菜单 /progress 自绘浮层任务选择器回归 ==')
       items: [
         { id: 'i-idea', kind: 'idea', priority: 'low', status: 'open', title: '候选点子' },
         { id: 'i-upg', kind: 'upgrade', priority: 'medium', status: 'open', title: '优化菜单', promptText: '自定义提示词' },
-        { id: 'i-bug', kind: 'bug', priority: 'high', status: 'doing', title: '修崩溃', estimateH: 1.5, summary: '启动偶发', createdAt: '2026-12-29T10:20:00+08:00' },
+        { id: 'i-bug', kind: 'bug', priority: 'high', status: 'doing', title: '修崩溃', estimateH: 1.5, summary: '启动偶发', createdAt: `${currentYear}-12-29T10:20:00+08:00` },
         { id: 'i-done', kind: 'bug', priority: 'high', status: 'done', title: '已修好' },
         { id: 'i-drop', kind: 'upgrade', priority: 'low', status: 'dropped', title: '已放弃' },
       ],
@@ -663,7 +664,7 @@ console.log('== 5b. + 菜单 /progress 自绘浮层任务选择器回归 ==')
   const dateNode = openNodes.find((n) => n.props && n.props.className === 'dp-pk-date')
   assert.ok(dateNode, '有创建时间的任务应显示生成日期')
   assert.equal(dateNode.children[0], '12-29', '同年生成日期应显示 MM-DD')
-  assert.equal(dateNode.props.title, '创建于 2026-12-29')
+  assert.equal(dateNode.props.title, `创建于 ${currentYear}-12-29`)
   assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-meta'), false, '不应再显示预估工时/ETA')
   assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-scope'), false, '不应显示右上角项目/聚合胶囊')
   assert.equal(openNodes.some((n) => n.props && n.props.className === 'dp-pk-hints'), false, '不应明示快捷键提示')
@@ -672,7 +673,11 @@ console.log('== 5b. + 菜单 /progress 自绘浮层任务选择器回归 ==')
   // 点击自定义提示词任务 -> 写入并关闭浮层
   inputState = { draft: '', draftRev: 2, phase: 'plain', occurrences: [] }
   taskCards[1].props.onClick()
-  assert.equal(setDraftCalls.at(-1), '自定义提示词', '应写入自定义 promptText')
+  assert.equal(
+    setDraftCalls.at(-1),
+    '自定义提示词\n\n完成后请调用 progress_complete（id: "i-upg", project: "Alpha"）标记完成。',
+    '自定义 promptText 也应自动补齐 progress_complete 收尾规则',
+  )
   assert.equal(focusCalls, 1)
   assert.equal(stateHost.render(OverlayComp, { sessionId: 'sess-cmd' }), null, '选中后应自动关闭浮层')
 
@@ -956,6 +961,30 @@ try {
   assert.equal(clientSrc.includes('__dpToastTimer'), false, '不应污染 window 全局定时器')
   assert.ok(clientSrc.includes('bottom:calc(var(--dsh-composer-height,152px) + 12px)'), '面板底部应动态避开对话框并保留边距')
   assert.ok(clientSrc.includes('.dp-toast{position:fixed;right:22px;bottom:calc(var(--dsh-composer-height,152px) + 18px)'), 'Toast 应动态位于对话框上方')
+
+  // 7.8 自定义 promptText 写入层自动补齐 progress_complete 收尾规则（空值保持为空、已有不重复）
+  const pDoc0 = { schema: 1, project: 'PromptRuleProj', phase: '', phaseEta: '', goals: [], items: [] }
+  const pEmpty = createOrUpdateItem(pDoc0, { id: 'i-pr-empty', title: '无自定义提示词', kind: 'upgrade' })
+  assert.equal(pEmpty.item.promptText, '', '空 promptText 应保持为空以动态生成默认指令')
+  const pCustom = createOrUpdateItem(pEmpty.doc, { id: 'i-pr-custom', title: '有自定义提示词', kind: 'bug', promptText: '修完跑测试' })
+  assert.equal(
+    pCustom.item.promptText,
+    '修完跑测试\n\n完成后请调用 progress_complete（id: "i-pr-custom", project: "PromptRuleProj"）标记完成。',
+    '新增自定义 promptText 应自动补齐带 id/project 的 progress_complete 规则',
+  )
+  const pDup = createOrUpdateItem(pCustom.doc, {
+    id: 'i-pr-custom',
+    title: '有自定义提示词',
+    kind: 'bug',
+    promptText: pCustom.item.promptText,
+  }, { fromAutomation: true })
+  assert.equal(pDup.action, 'skipped', '重复写入带规则 promptText 应完全幂等')
+  const pPatched = patchItemById(pCustom.doc, 'i-pr-custom', { promptText: '更新指令正文' })
+  assert.equal(
+    pPatched.item.promptText,
+    '更新指令正文\n\n完成后请调用 progress_complete（id: "i-pr-custom", project: "PromptRuleProj"）标记完成。',
+    'patch 更新自定义 promptText 也应自动补齐规则',
+  )
 
   ok('v0.6.0 全部回归校验（日期/状态/密钥/防覆写/只读overview/sync-import/未纳管预览/市场元数据）通过')
 } finally {
